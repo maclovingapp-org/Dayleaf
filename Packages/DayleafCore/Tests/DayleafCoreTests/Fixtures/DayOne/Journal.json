@@ -1,0 +1,24 @@
+{
+  "metadata" : { "version" : "1.0" },
+  "entries" : [
+    {
+      "uuid" : "A1B2C3D4E5F60718293A4B5C6D7E8F90",
+      "creationDate" : "2024-03-14T08:30:00Z",
+      "modifiedDate" : "2024-03-14T09:00:00Z",
+      "timeZone" : "Europe/London",
+      "starred" : true,
+      "tags" : [ "garden", "spring" ],
+      "text" : "# First warm morning\n\nPlanted the sweet peas\\. The soil was finally dry enough\\!\n\n![](dayone-moment://9C8B7A6F5E4D3C2B1A09F8E7D6C5B4A3)\n\n- [ ] Buy canes\n- [x] Water the seedlings",
+      "photos" : [
+        { "identifier" : "9C8B7A6F5E4D3C2B1A09F8E7D6C5B4A3", "md5" : "4f2a9c1e8b7d6a5f4e3d2c1b0a998877", "type" : "jpeg", "width" : 64, "height" : 43 }
+      ]
+    },
+    {
+      "uuid" : "0F1E2D3C4B5A69788796A5B4C3D2E1F0",
+      "creationDate" : "2024-11-02T22:15:00Z",
+      "timeZone" : "America/New_York",
+      "text" : "Late night\\. Couldn't sleep, so I read on the sofa until the rain stopped\\.",
+      "tags" : [ "reading" ]
+    }
+  ]
+}

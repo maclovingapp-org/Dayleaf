@@ -1,0 +1,8 @@
+// Shared build settings for Dayleaf. Apple silicon only.
+ARCHS = arm64
+
+// Version and update settings.
+#include "Version.xcconfig"
+
+// Optional local overrides (gitignored).
+#include? "Local.xcconfig"

@@ -1,0 +1,12 @@
+{
+  "metadata" : { "version" : "1.0" },
+  "entries" : [
+    {
+      "uuid" : "11112222333344445555666677778888",
+      "creationDate" : "2025-06-20T11:05:30Z",
+      "timeZone" : "Europe/Lisbon",
+      "text" : "## Lisbon\n\nTram 28 up the hill\\. **Too** crowded, worth it anyway\\.",
+      "tags" : [ "travel" ]
+    }
+  ]
+}

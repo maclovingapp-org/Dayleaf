@@ -1,0 +1,121 @@
+name: Dayleaf
+options:
+  bundleIdPrefix: com.macloving
+  deploymentTarget:
+    macOS: "26.0"
+  createIntermediateGroups: true
+  developmentLanguage: en
+configFiles:
+  Debug: Config/Dayleaf.xcconfig
+  Release: Config/Dayleaf.xcconfig
+packages:
+  DayleafCore:
+    path: Packages/DayleafCore
+  MaclovingKit:
+    url: https://github.com/maclovingapp-org/macloving-kit
+    from: 1.0.0
+settings:
+  base:
+    SWIFT_VERSION: "6.0"
+    SWIFT_STRICT_CONCURRENCY: complete
+    MACOSX_DEPLOYMENT_TARGET: "26.0"
+    ENABLE_HARDENED_RUNTIME: YES
+    DEAD_CODE_STRIPPING: YES
+    ARCHS: arm64
+    ONLY_ACTIVE_ARCH: NO
+    ENABLE_USER_SCRIPT_SANDBOXING: NO
+targets:
+  Dayleaf:
+    type: application
+    platform: macOS
+    sources:
+      - path: App/Sources
+      - path: App/Resources
+    dependencies:
+      - package: DayleafCore
+        product: DayleafCore
+      - package: MaclovingKit
+        product: MaclovingKit
+      - package: MaclovingKit
+        product: MaclovingOnboarding
+    info:
+      path: App/Resources/Info.plist
+      properties:
+        CFBundleDisplayName: Dayleaf
+        CFBundleName: Dayleaf
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        LSApplicationCategoryType: public.app-category.lifestyle
+        LSMinimumSystemVersion: "26.0"
+        NSHumanReadableCopyright: "© 2026 Macloving, a Space Cherries LLC product. All rights reserved."
+        NSPrincipalClass: NSApplication
+        # Sparkle runs through MaclovingKit, which sets the feed. The EdDSA key is in this Mac's Keychain
+        # (generate_keys --account dayleaf). Never change SUPublicEDKey once shipped.
+        SUPublicEDKey: UzM8z8nMsVjbYhVSPzng2hMJ+stH9OZTZsoG4CyLlYM=
+        # Sandboxed: Sparkle installs and downloads through its XPC services, so the app itself needs no
+        # network entitlement.
+        SUEnableInstallerLauncherService: true
+        SUEnableDownloaderService: true
+        NSFaceIDUsageDescription: Dayleaf uses Touch ID to unlock your journal.
+    entitlements:
+      path: App/Resources/Dayleaf.entitlements
+      properties:
+        com.apple.security.app-sandbox: true
+        com.apple.security.files.user-selected.read-write: true
+        com.apple.security.print: true
+        keychain-access-groups:
+          - $(AppIdentifierPrefix)$(PRODUCT_BUNDLE_IDENTIFIER)
+        com.apple.security.temporary-exception.mach-lookup.global-name:
+          - $(PRODUCT_BUNDLE_IDENTIFIER)-spks
+          - $(PRODUCT_BUNDLE_IDENTIFIER)-spki
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.macloving.dayleaf
+        PRODUCT_NAME: Dayleaf
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        COMBINE_HIDPI_IMAGES: YES
+        ENABLE_APP_SANDBOX: YES
+        CODE_SIGN_STYLE: Automatic
+        DEVELOPMENT_TEAM: ""
+        CODE_SIGN_IDENTITY: Apple Development
+      configs:
+        Debug:
+          SWIFT_ACTIVE_COMPILATION_CONDITIONS: DEBUG
+        Release:
+          DEPLOYMENT_POSTPROCESSING: YES
+  DayleafTests:
+    type: bundle.unit-test
+    platform: macOS
+    sources:
+      - path: App/Tests
+    dependencies:
+      - target: Dayleaf
+      - package: DayleafCore
+        product: DayleafCore
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.macloving.dayleaf.tests
+        GENERATE_INFOPLIST_FILE: YES
+        CODE_SIGN_STYLE: Automatic
+        DEVELOPMENT_TEAM: ""
+        TEST_HOST: $(BUILT_PRODUCTS_DIR)/Dayleaf.app/Contents/MacOS/Dayleaf
+        BUNDLE_LOADER: $(TEST_HOST)
+schemes:
+  Dayleaf:
+    build:
+      targets:
+        Dayleaf: all
+        DayleafTests: [test]
+      # Dayleaf is Apple silicon only; Sparkle ships universal. Runs after Xcode has embedded and signed the app.
+      postActions:
+        - name: Thin embedded frameworks to arm64
+          script: '"$SRCROOT/script/thin-frameworks.sh"'
+          settingsTarget: Dayleaf
+    run:
+      config: Debug
+    test:
+      config: Debug
+      targets:
+        - DayleafTests
+    archive:
+      config: Release
