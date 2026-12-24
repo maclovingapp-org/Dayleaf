@@ -11,6 +11,7 @@ enum PrintController {
 
     static func printRange(ids: [UUID], model: AppModel, asPDF: Bool) async {
         guard let library = model.library else { return }
+        EditorBridge.current?.flush()
         await model.document?.saveNow()
         var entries: [Entry] = []
         for id in ids {

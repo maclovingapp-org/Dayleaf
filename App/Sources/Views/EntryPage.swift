@@ -271,8 +271,8 @@ struct DayPicker: View {
                     .buttonStyle(IconButtonStyle(size: 22))
                     .accessibilityLabel("Next month")
             }
-            let count = Calendar.current.range(of: .day, in: .month, for: month.date())?.count ?? 30
-            let leading = (Calendar.current.component(.weekday, from: month.date()) - Calendar.current.firstWeekday + 7) % 7
+            let count = Calendar.journal.range(of: .day, in: .month, for: month.date())?.count ?? 30
+            let leading = (Calendar.journal.component(.weekday, from: month.date()) - Calendar.journal.firstWeekday + 7) % 7
             LazyVGrid(columns: Array(repeating: GridItem(.fixed(28), spacing: 2), count: 7), spacing: 2) {
                 ForEach(0..<(leading + count), id: \.self) { i in
                     if i < leading {
@@ -299,7 +299,7 @@ struct DayPicker: View {
     }
 
     private func shift(_ offset: Int) {
-        let date = Calendar.current.date(byAdding: .month, value: offset, to: month.date()) ?? month.date()
+        let date = Calendar.journal.date(byAdding: .month, value: offset, to: month.date()) ?? month.date()
         let key = DayKey(date: date)
         month = DayKey(year: key.year, month: key.month, day: 1)
     }

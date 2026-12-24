@@ -117,7 +117,7 @@ struct DaysWrittenNote: View {
     var body: some View {
         let today = DayKey.today
         let days = model.writtenDays.filter { $0.year == today.year && $0.month == today.month }.count
-        let month = Calendar.current.monthSymbols[today.month - 1]
+        let month = Calendar.journal.monthSymbols[today.month - 1]
         HStack(alignment: .firstTextBaseline, spacing: DS.Space.s) {
             Image(systemName: "leaf").font(.system(size: 11)).foregroundStyle(Color.leaf)
             Text(days == 0 ? "No pages yet in \(month)." : (days == 1 ? "You wrote on 1 day in \(month)." : "You wrote on \(days) days in \(month)."))

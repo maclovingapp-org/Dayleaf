@@ -26,11 +26,12 @@ enum ImportExportController {
         let job = JobState(title: "Exporting")
         model.job = job
         job.task = Task {
+            EditorBridge.current?.flush()
             await model.document?.saveNow()
             let accessing = destination.startAccessingSecurityScopedResource()
             defer { if accessing { destination.stopAccessingSecurityScopedResource() } }
             do {
-                var entries = try await library.allEntries()
+                var (entries, unreadable) = try await library.readAllEntries()
                 if let journal { entries = entries.filter { $0.journalID == journal } }
                 let report: @Sendable (Double) -> Void = { value in Task { @MainActor in job.fraction = value } }
                 let result = switch kind {
@@ -39,6 +40,7 @@ enum ImportExportController {
                 }
                 model.notice = "Exported \(result.entryCount) entries and \(result.attachmentCount) attachments."
                     + (result.problems.isEmpty ? "" : " \(result.problems.count) couldn’t be read.")
+                    + (unreadable == 0 ? "" : " \(unreadable) \(unreadable == 1 ? "entry" : "entries") couldn’t be read and \(unreadable == 1 ? "is" : "are") not in the export.")
                 NSWorkspace.shared.activateFileViewerSelecting([result.folder])
             } catch is CancellationError {
                 model.notice = "Export cancelled. The files already written are in the export folder."
@@ -93,6 +95,8 @@ enum ImportExportController {
                 model.notice = message
                 model.go(to: .timeline)
             } catch is CancellationError {
+                // Journals made for the entries imported so far.
+                if let saved = try? await library.loadContents() { model.contents = saved }
                 await model.reloadIndex()
                 model.notice = "Import stopped. Entries already imported are kept."
             } catch ImportError.nothingFound {
@@ -101,6 +105,9 @@ enum ImportExportController {
             } catch ZipReader.ZipError.unsupported(let what) {
                 model.notice = "This archive uses \(what), which Dayleaf can’t read. Unzip it in Finder and import the folder."
             } catch {
+                // Whatever was added before the problem is listed.
+                if let saved = try? await library.loadContents() { model.contents = saved }
+                await model.reloadIndex()
                 model.notice = "The import couldn’t be read."
             }
             model.job = nil
@@ -114,8 +121,8 @@ extension AppModel {
         guard let library else { return }
         let current = IndexFile(version: IndexFile.currentVersion, entries: Array(items.values))
         if let (index, _, _) = try? await library.refreshIndex(current) {
-            replaceIndex(index.entries)
-            try? await library.saveIndex(index)
+            replaceIndex(Self.merged(index.entries, with: items, since: current.entries))
+            await saveIndexNow()
         }
     }
 }

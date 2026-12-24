@@ -26,7 +26,9 @@ final class AttachmentCache {
     func clear() { cache.removeAllObjects() }
 
     nonisolated static func downsample(_ data: Data, maxPixel: Int) -> NSImage? {
-        guard let source = CGImageSourceCreateWithData(data as CFData, nil) else { return nil }
+        // A small file can claim more pixels than fit in memory.
+        guard let size = pixelSize(data), size.0 > 0, size.1 > 0, size.0 <= 300_000_000 / size.1,
+              let source = CGImageSourceCreateWithData(data as CFData, nil) else { return nil }
         let options: [CFString: Any] = [
             kCGImageSourceCreateThumbnailFromImageAlways: true,
             kCGImageSourceCreateThumbnailWithTransform: true,
@@ -54,9 +56,15 @@ enum TemporaryFiles {
     static func write(_ data: Data, named name: String) throws -> URL {
         let dir = folder.appendingPathComponent(UUID().uuidString, isDirectory: true)
         try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
-        let url = dir.appendingPathComponent(name)
+        // The name can come from an import; "../" in it would write outside this folder.
+        let url = dir.appendingPathComponent(safeName(name))
         try data.write(to: url, options: [.atomic, .completeFileProtection])
         return url
+    }
+
+    static func safeName(_ name: String) -> String {
+        let last = (name.replacingOccurrences(of: "\0", with: "") as NSString).lastPathComponent
+        return ["", "/", ".", ".."].contains(last) ? "Attachment" : last
     }
 
     static func clear() {

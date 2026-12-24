@@ -21,6 +21,7 @@ public struct ZipReader: Sendable {
 
     private let data: Data
     public let items: [Item]
+    private let byPath: [String: Int]
 
     public init(url: URL) throws {
         try self.init(data: Data(contentsOf: url, options: .mappedIfSafe))
@@ -29,6 +30,7 @@ public struct ZipReader: Sendable {
     public init(data: Data) throws {
         self.data = data
         items = try Self.readDirectory(data)
+        byPath = Dictionary(items.enumerated().map { ($1.path, $0) }, uniquingKeysWith: { first, _ in first })
     }
 
     private static func u16(_ d: Data, _ at: Int) -> UInt16 {
@@ -79,7 +81,7 @@ public struct ZipReader: Sendable {
     }
 
     public func item(named path: String) -> Item? {
-        items.first { $0.path == path }
+        byPath[path].map { items[$0] }
     }
 
     public func contents(of item: Item) throws -> Data {
@@ -102,6 +104,8 @@ public struct ZipReader: Sendable {
 
     static func inflate(_ input: Data, expected: Int) throws -> Data {
         if expected == 0 { return Data() }
+        // Deflate makes data at most 1,032 times smaller, so a size beyond that is made up; don't set memory aside for it.
+        guard !input.isEmpty, expected <= input.count * 1032 + 1024 else { throw ZipError.corrupt("size") }
         var output = Data(count: expected)
         let written = output.withUnsafeMutableBytes { out in
             input.withUnsafeBytes { inBytes in

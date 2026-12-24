@@ -24,6 +24,9 @@ public struct KeyDerivation: Codable, Sendable, Equatable {
 
     public static let defaultIterations = 600_000
 
+    /// Whether the values read from library.json can be used.
+    var isValid: Bool { (1...100_000_000).contains(iterations) && !salt.isEmpty }
+
     public init(iterations: Int = KeyDerivation.defaultIterations, salt: Data = KeyDerivation.randomBytes(16)) {
         algorithm = "pbkdf2-sha256"
         self.iterations = iterations

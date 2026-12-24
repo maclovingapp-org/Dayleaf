@@ -1,5 +1,20 @@
 import Foundation
 
+extension Calendar {
+    /// The calendar days are counted in: Gregorian whatever calendar the Mac is set to, with the person's
+    /// time zone, language and first day of the week. A day is stored as year, month and day, so it has to
+    /// mean the same thing when that setting changes, in an export and in an import.
+    public static var journal: Calendar {
+        let current = Calendar.current
+        guard current.identifier != .gregorian else { return current }
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = current.timeZone
+        calendar.locale = current.locale
+        calendar.firstWeekday = current.firstWeekday
+        return calendar
+    }
+}
+
 /// A calendar day, independent of time zone: the day an entry belongs to.
 public struct DayKey: Hashable, Comparable, Sendable, CustomStringConvertible {
     public var year: Int
@@ -12,7 +27,7 @@ public struct DayKey: Hashable, Comparable, Sendable, CustomStringConvertible {
         self.day = day
     }
 
-    public init(date: Date, calendar: Calendar = .current) {
+    public init(date: Date, calendar: Calendar = .journal) {
         let parts = calendar.dateComponents([.year, .month, .day], from: date)
         self.init(year: parts.year ?? 2000, month: parts.month ?? 1, day: parts.day ?? 1)
     }
@@ -32,17 +47,39 @@ public struct DayKey: Hashable, Comparable, Sendable, CustomStringConvertible {
     }
 
     /// Midday on this day in `calendar`'s time zone (midday avoids daylight-saving edges).
-    public func date(calendar: Calendar = .current) -> Date {
+    public func date(calendar: Calendar = .journal) -> Date {
         calendar.date(from: DateComponents(year: year, month: month, day: day, hour: 12)) ?? Date()
     }
 
-    public func adding(days: Int, calendar: Calendar = .current) -> DayKey {
+    public func adding(days: Int, calendar: Calendar = .journal) -> DayKey {
         let moved = calendar.date(byAdding: .day, value: days, to: date(calendar: calendar)) ?? date(calendar: calendar)
         return DayKey(date: moved, calendar: calendar)
     }
 
     public static func < (lhs: DayKey, rhs: DayKey) -> Bool {
         (lhs.year, lhs.month, lhs.day) < (rhs.year, rhs.month, rhs.day)
+    }
+
+    /// Versions up to 1.0 counted days in the Mac's own calendar, so with the Buddhist one an entry of 2026 was
+    /// stored under 2569. Such a day is far from the date the entry was started; this returns the same day in the
+    /// Gregorian calendar. Every other day is returned unchanged.
+    func inJournalCalendar(createdAt: Date) -> DayKey {
+        func distance(_ calendar: Calendar) -> Int { abs(calendar.component(.year, from: createdAt) - year) }
+        guard distance(.journal) > 60 else { return self }
+        let others: [Calendar.Identifier] = [.buddhist, .japanese, .republicOfChina, .persian, .indian, .hebrew,
+                                             .islamicUmmAlQura, .islamicCivil, .islamic, .islamicTabular, .coptic,
+                                             .ethiopicAmeteMihret, .ethiopicAmeteAlem]
+        let calendars = others.map { identifier in
+            var calendar = Calendar(identifier: identifier)
+            calendar.timeZone = Calendar.journal.timeZone
+            return calendar
+        }
+        // The Mac's own calendar first, when several are equally near.
+        let own = calendars.filter { $0.identifier == Calendar.current.identifier }
+        guard let nearest = (own + calendars).min(by: { distance($0) < distance($1) }), distance(nearest) <= 60,
+              let date = nearest.date(from: DateComponents(era: nearest.component(.era, from: createdAt), year: year,
+                                                           month: month, day: day, hour: 12)) else { return self }
+        return DayKey(date: date)
     }
 
     /// Whether this is the same month and day as `other` in an earlier year ("On this day").

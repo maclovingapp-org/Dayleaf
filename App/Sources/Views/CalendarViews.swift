@@ -52,7 +52,7 @@ struct MonthGrid: View {
     }
 
     private var weekdaySymbols: [String] {
-        let calendar = Calendar.current
+        let calendar = Calendar.journal
         let symbols = calendar.veryShortStandaloneWeekdaySymbols
         let first = calendar.firstWeekday - 1
         return Array(symbols[first...] + symbols[..<first])
@@ -64,7 +64,7 @@ struct MonthGrid: View {
     }
 
     private func cells(for month: DayKey) -> [Cell] {
-        let calendar = Calendar.current
+        let calendar = Calendar.journal
         let first = month.date()
         let weekday = calendar.component(.weekday, from: first)
         let leading = (weekday - calendar.firstWeekday + 7) % 7
@@ -77,7 +77,7 @@ struct MonthGrid: View {
     }
 
     private func shiftMonth(_ offset: Int) {
-        let date = Calendar.current.date(byAdding: .month, value: offset, to: model.visibleMonth.date()) ?? Date()
+        let date = Calendar.journal.date(byAdding: .month, value: offset, to: model.visibleMonth.date()) ?? Date()
         let key = DayKey(date: date)
         model.visibleMonth = DayKey(year: key.year, month: key.month, day: 1)
     }
@@ -233,7 +233,7 @@ struct YearView: View {
         let year = model.shownYear
         var day = cursor ?? (DayKey.today.year == year ? .today : DayKey(year: year, month: 1, day: 1))
         if abs(offset) == 31 {
-            let date = Calendar.current.date(byAdding: .month, value: offset > 0 ? 1 : -1, to: day.date()) ?? day.date()
+            let date = Calendar.journal.date(byAdding: .month, value: offset > 0 ? 1 : -1, to: day.date()) ?? day.date()
             day = DayKey(date: date)
         } else {
             day = day.adding(days: offset)
@@ -249,7 +249,7 @@ struct YearView: View {
         for month in 1...12 {
             let y = layout.rowY(month)
             // Month label.
-            let name = Calendar.current.shortMonthSymbols[month - 1]
+            let name = Calendar.journal.shortMonthSymbols[month - 1]
             context.draw(Text(name).font(DS.font(.small, scale: model.settings.textScale)).foregroundStyle(Color.ink2),
                          at: CGPoint(x: layout.labelWidth - 12, y: y), anchor: .trailing)
             // The twig: a gentle curve.
@@ -259,7 +259,7 @@ struct YearView: View {
                           control1: CGPoint(x: layout.labelWidth + layout.twigLength * 0.35, y: y + 4),
                           control2: CGPoint(x: layout.labelWidth + layout.twigLength * 0.7, y: y - 5))
             context.stroke(twig, with: .color(stem), style: StrokeStyle(lineWidth: 1.5, lineCap: .round))
-            let count = Calendar.current.range(of: .day, in: .month, for: DayKey(year: year, month: month, day: 1).date())?.count ?? 30
+            let count = Calendar.journal.range(of: .day, in: .month, for: DayKey(year: year, month: month, day: 1).date())?.count ?? 30
             for d in 1...count {
                 let day = DayKey(year: year, month: month, day: d)
                 let point = layout.point(for: day)
@@ -317,7 +317,7 @@ struct BranchLayout {
         let month = Int(point.y / rowHeight) + 1
         guard (1...12).contains(month), point.x >= labelWidth else { return nil }
         let d = Int(((point.x - labelWidth - 10) / max(1, twigLength - 26) * 30).rounded()) + 1
-        let count = Calendar.current.range(of: .day, in: .month, for: DayKey(year: year, month: month, day: 1).date())?.count ?? 30
+        let count = Calendar.journal.range(of: .day, in: .month, for: DayKey(year: year, month: month, day: 1).date())?.count ?? 30
         guard (1...count).contains(d) else { return nil }
         return DayKey(year: year, month: month, day: d)
     }

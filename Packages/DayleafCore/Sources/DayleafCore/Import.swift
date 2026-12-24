@@ -164,7 +164,9 @@ public enum DayOneImporter {
                 + (item.audios ?? []).map { ($0, "audios", "audio/") }
                 + (item.pdfAttachments ?? []).map { ($0, "pdfs", "pdfAttachment/") }
             for (medium, folder, linkKind) in media {
-                guard let md5 = medium.md5, let type = medium.type, let identifier = medium.identifier else { continue }
+                // The names come from the file being imported; a path in one would reach outside its folder.
+                guard let md5 = medium.md5, let type = medium.type, let identifier = medium.identifier,
+                      !md5.contains("/"), !type.contains("/"), !md5.hasPrefix(".") else { continue }
                 let filename = "\(md5).\(type)"
                 guard let source = locate(folder, filename) else {
                     plan.skipped.append("A \(folder.dropLast()) from \(journal) is missing from the export")
@@ -307,11 +309,11 @@ public enum MarkdownFolderImporter {
         let trimmed = text.trimmingCharacters(in: .whitespaces)
         let iso = ISO8601DateFormatter()
         if let date = iso.date(from: trimmed) { return (DayKey(date: date), date) }
-        guard trimmed.count >= 10, let day = DayKey(string: trimmed.prefix(10)) else { return nil }
+        guard trimmed.count >= 10, let day = DayKey(string: trimmed.prefix(10)), (1...9999).contains(day.year) else { return nil }
         let rest = trimmed.dropFirst(10).trimmingCharacters(in: CharacterSet(charactersIn: " T"))
         let parts = rest.split(separator: ":")
         if parts.count >= 2, let h = Int(parts[0]), let m = Int(parts[1].prefix(2)) {
-            let date = Calendar.current.date(from: DateComponents(year: day.year, month: day.month, day: day.day, hour: h, minute: m))
+            let date = Calendar.journal.date(from: DateComponents(year: day.year, month: day.month, day: day.day, hour: h, minute: m))
             return (day, date)
         }
         return (day, nil)
@@ -327,8 +329,8 @@ public enum MarkdownFolderImporter {
             created = parsed.1 ?? day.date()
         } else if let parsed = parseDate(String(fileURL.deletingPathExtension().lastPathComponent.prefix(10))) {
             day = parsed.0
-            created = Calendar.current.date(bySettingHour: Calendar.current.component(.hour, from: fileCreated),
-                                            minute: Calendar.current.component(.minute, from: fileCreated), second: 0,
+            created = Calendar.journal.date(bySettingHour: Calendar.journal.component(.hour, from: fileCreated),
+                                            minute: Calendar.journal.component(.minute, from: fileCreated), second: 0,
                                             of: day.date()) ?? day.date()
         }
         if let title = matter?.fields["title"], !title.isEmpty, MarkdownText.title(of: body) != title {
@@ -407,6 +409,9 @@ extension Library {
                     let journal = Journal(name: name, color: palette[contents.journals.count % palette.count])
                     contents.journals.append(journal)
                     entry.journalID = journal.id
+                    // Saved before its first entry, so stopping here never leaves entries in a journal that
+                    // doesn't exist.
+                    try saveContents(contents)
                 }
             } else {
                 entry.journalID = fallbackJournal

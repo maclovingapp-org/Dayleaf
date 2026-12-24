@@ -75,6 +75,9 @@ public actor Library {
     public nonisolated let root: URL
     private var meta: LibraryMeta
     private var key: SymmetricKey?
+    /// Entries that could not be written (a full disk), still encrypted, by id. They are written with the next
+    /// save, unlock or quit, and stay here while the journal is locked.
+    private var unwritten: [UUID: Data] = [:]
 
     /// A new history version is kept when the previous save is older than this.
     public var historyInterval: TimeInterval = 5 * 60
@@ -140,6 +143,7 @@ public actor Library {
             throw VaultError.damaged("library.json")
         }
         if meta.format > LibraryMeta.currentFormat { throw VaultError.newerFormat(meta.format) }
+        guard meta.kdf.isValid else { throw VaultError.damaged("library.json") }
         let library = Library(root: root, meta: meta, key: nil)
         let fm = FileManager.default
         for dir in [library.entriesURL, library.attachmentsURL, library.historyURL, library.inboxURL] {
@@ -284,14 +288,16 @@ public actor Library {
     public func loadEntry(id: UUID) throws -> Entry {
         let key = try requireKey()
         let url = entryURL(id)
-        guard let data = try? Data(contentsOf: url) else { throw VaultError.notFound }
+        guard let data = unwritten[id] ?? (try? Data(contentsOf: url)) else { throw VaultError.notFound }
         return try decodeEntry(data, id: id, key: key, url: url)
     }
 
     private func decodeEntry(_ data: Data, id: UUID, key: SymmetricKey, url: URL) throws -> Entry {
         let plain = try Envelope.open(data, kind: .entry, identity: id.uuidString, key: key)
         do {
-            return try JSONDecoder().decode(Entry.self, from: plain)
+            var entry = try JSONDecoder().decode(Entry.self, from: plain)
+            entry.day = entry.day.inJournalCalendar(createdAt: entry.createdAt)
+            return entry
         } catch {
             throw VaultError.damaged("entry contents")
         }
@@ -311,7 +317,25 @@ public actor Library {
             }
         }
         let data = try JSONEncoder().encode(entry)
-        try Envelope.seal(data, kind: .entry, identity: entry.id.uuidString, key: key).write(to: url, options: .atomic)
+        let sealed = try Envelope.seal(data, kind: .entry, identity: entry.id.uuidString, key: key)
+        do {
+            try sealed.write(to: url, options: .atomic)
+        } catch {
+            unwritten[entry.id] = sealed
+            throw error
+        }
+        unwritten[entry.id] = nil
+        writeUnwritten()
+    }
+
+    /// Tries again to write entries that could not be written before. Returns whether none are left.
+    @discardableResult
+    public func writeUnwritten() -> Bool {
+        for (id, data) in unwritten {
+            guard (try? data.write(to: entryURL(id), options: .atomic)) != nil else { return false }
+            unwritten[id] = nil
+        }
+        return true
     }
 
     private func keepHistory(of id: UUID, from url: URL, savedAt: Date) {
@@ -349,6 +373,7 @@ public actor Library {
         let fm = FileManager.default
         try fm.createDirectory(at: deletedURL, withIntermediateDirectories: true)
         let target = deletedURL.appendingPathComponent("\(id.uuidString).dlf")
+        writeUnwritten()
         try? fm.removeItem(at: target)
         try fm.moveItem(at: entryURL(id), to: target)
         // Touch it so the 30 days count from deletion.
@@ -418,7 +443,11 @@ public actor Library {
               let plain = try? Envelope.open(data, kind: .index, identity: "index", key: key),
               let file = try? JSONDecoder().decode(IndexFile.self, from: plain),
               file.version == IndexFile.currentVersion else { return nil }
-        return file
+        return IndexFile(version: file.version, entries: file.entries.map { item in
+            var item = item
+            item.summary.day = item.summary.day.inJournalCalendar(createdAt: item.summary.createdAt)
+            return item
+        })
     }
 
     public func saveIndex(_ file: IndexFile) throws {
@@ -431,6 +460,7 @@ public actor Library {
     /// Damaged entries are moved aside and reported.
     public func refreshIndex(_ existing: IndexFile?) throws -> (index: IndexFile, changed: Bool, damaged: [DamagedItem]) {
         let key = try requireKey()
+        writeUnwritten()
         let fm = FileManager.default
         let urls = (try? fm.contentsOfDirectory(at: entriesURL, includingPropertiesForKeys: [.contentModificationDateKey],
                                                  options: [.skipsHiddenFiles])) ?? []
@@ -461,6 +491,11 @@ public actor Library {
                 } else {
                     damaged.append(setAside(url, reason: "Could not be decrypted"))
                 }
+            } catch {
+                // The file can't be read right now (permissions, a failing disk). Leave it where it is, and
+                // don't let it keep the other entries from being listed.
+                damaged.append(DamagedItem(name: url.lastPathComponent, reason: "Could not be read", movedTo: nil))
+                if let item = known[id] { result.append(item) }
             }
         }
         if let existing, existing.entries.contains(where: { !seen.contains($0.summary.id) }) { changed = true }
@@ -488,15 +523,21 @@ public actor Library {
         }
     }
 
-    /// Every entry, decrypted (for export and printing).
-    public func allEntries() throws -> [Entry] {
+    /// Every entry, decrypted (for printing).
+    public func allEntries() throws -> [Entry] { try readAllEntries().entries }
+
+    /// Every entry, decrypted, and how many entry files could not be read (for export, which must say so).
+    public func readAllEntries() throws -> (entries: [Entry], unreadable: Int) {
         let key = try requireKey()
+        writeUnwritten()
         let urls = (try? FileManager.default.contentsOfDirectory(at: entriesURL, includingPropertiesForKeys: nil)) ?? []
-        return urls.compactMap { url in
-            guard url.pathExtension == "dlf", let id = UUID(uuidString: url.deletingPathExtension().lastPathComponent),
+            .filter { $0.pathExtension == "dlf" && UUID(uuidString: $0.deletingPathExtension().lastPathComponent) != nil }
+        let entries = urls.compactMap { url -> Entry? in
+            guard let id = UUID(uuidString: url.deletingPathExtension().lastPathComponent),
                   let data = try? Data(contentsOf: url) else { return nil }
             return try? decodeEntry(data, id: id, key: key, url: url)
         }
+        return (entries, urls.count - entries.count)
     }
 
     // MARK: Inbox

@@ -147,7 +147,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
         EditorBridge.current?.flush()
-        model.saveBeforeQuit()
+        if !model.saveBeforeQuit() {
+            let alert = NSAlert()
+            alert.alertStyle = .critical
+            alert.messageText = "Your last changes aren’t saved"
+            alert.informativeText = "Dayleaf couldn’t write them to the disk. Make some space or check the disk, then quit again. If you quit now, they are lost."
+            alert.addButton(withTitle: "Don’t Quit")
+            alert.addButton(withTitle: "Quit Anyway")
+            if alert.runModal() == .alertFirstButtonReturn { return .terminateCancel }
+        }
         TemporaryFiles.clear()
         return .terminateNow
     }

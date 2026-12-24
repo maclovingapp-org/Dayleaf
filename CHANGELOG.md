@@ -1,5 +1,14 @@
 # Changelog
 
+## 2.0.0 — 2026-12-24
+
+- A new native Mac look, with a new welcome guide.
+- Text is no longer lost when the disk is full: Dayleaf keeps it and tries again.
+- Quick notes written while locked stay until they are safely in your journal.
+- The last words you type before locking or switching are saved.
+- Exports say if anything couldn't be read, and journals with the same name no longer overwrite each other.
+- Dates are right on Macs that use another calendar.
+
 ## 1.0.0 — 2026-11-14
 
 - First release of Dayleaf.

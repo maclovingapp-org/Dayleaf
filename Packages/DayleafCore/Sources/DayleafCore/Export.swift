@@ -59,7 +59,7 @@ public enum ExportNaming {
     }
 
     static func time(_ date: Date) -> String {
-        let parts = Calendar.current.dateComponents([.hour, .minute], from: date)
+        let parts = Calendar.journal.dateComponents([.hour, .minute], from: date)
         return String(format: "%02d:%02d", parts.hour ?? 0, parts.minute ?? 0)
     }
 
@@ -77,8 +77,9 @@ extension Library {
         let folder = try makeExportFolder(in: destination, name: "Dayleaf Export")
         var problems: [String] = []
         var attachmentCount = 0
-        var usedNames: [UUID: Set<String>] = [:]
-        let journals = Dictionary(uniqueKeysWithValues: contents.journals.map { ($0.id, $0) })
+        // By folder: two journals can have the same name, or names that differ only in a "/".
+        var usedNames: [String: Set<String>] = [:]
+        let journals = Dictionary(contents.journals.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
         let sorted = entries.sorted { ($0.day, $0.createdAt) < ($1.day, $1.createdAt) }
         for (offset, entry) in sorted.enumerated() {
             try Task.checkCancellation()
@@ -86,7 +87,7 @@ extension Library {
             let journalName = ExportNaming.safeName(journal?.name ?? "Journal")
             let journalFolder = folder.appendingPathComponent(journalName, isDirectory: true)
             try fm.createDirectory(at: journalFolder, withIntermediateDirectories: true)
-            var used = usedNames[entry.journalID] ?? []
+            var used = usedNames[journalName.lowercased()] ?? []
             // Attachments first, so the Markdown can link to the names they got.
             var linkFor: [UUID: String] = [:]
             for info in entry.referencedAttachments {
@@ -119,7 +120,7 @@ extension Library {
             let title = ExportNaming.safeName(entry.title)
             let base = "\(entry.day) \(ExportNaming.timeForFile(entry.createdAt))" + (title.isEmpty ? "" : " \(title)")
             let filename = ExportNaming.unique(base, ext: "md", in: &used)
-            usedNames[entry.journalID] = used
+            usedNames[journalName.lowercased()] = used
             try Data((front + body).utf8).write(to: journalFolder.appendingPathComponent(filename), options: .atomic)
             progress(Double(offset + 1) / Double(max(1, sorted.count)))
         }
@@ -135,7 +136,7 @@ extension Library {
         var problems: [String] = []
         var exported: [JSONExport.ExportedEntry] = []
         var attachmentCount = 0
-        let journals = Dictionary(uniqueKeysWithValues: contents.journals.map { ($0.id, $0) })
+        let journals = Dictionary(contents.journals.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
         let sorted = entries.sorted { ($0.day, $0.createdAt) < ($1.day, $1.createdAt) }
         for (offset, entry) in sorted.enumerated() {
             try Task.checkCancellation()
